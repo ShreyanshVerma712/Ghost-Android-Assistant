@@ -317,11 +317,6 @@ class FloatingOverlayManager(
                             activeModelId = activeCfg.activeModelId,
                             hasApiKey = activeHasKey,
                             accessibilityConnected = a11yConnected,
-                            onSubmitCommand = { cmd ->
-                                vibrateLight()
-                                customizationManager.playUiSound(MascotCustomizationManager.SoundCue.TAP)
-                                taskPlanner.startTask(cmd)
-                            },
                             onToggleMic = { handleMicButtonClick() },
                             onPauseResume = {
                                 vibrateLight()
@@ -437,7 +432,8 @@ class FloatingOverlayManager(
         compose.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE &&
                 !taskPlanner.uiState.value.isRunning &&
-                taskPlanner.uiState.value.pendingConfirmation == null
+                taskPlanner.uiState.value.pendingConfirmation == null &&
+                voiceController?.isListening?.value != true
             ) {
                 dynamicUIManager.closeAll()
                 true
@@ -458,7 +454,6 @@ class FloatingOverlayManager(
     }
 
     private fun detachPanelWindow() {
-        voiceController?.stopListening()
         panelView?.let { runCatching { windowManager.removeView(it) } }
         panelView = null
         panelParams = null
@@ -510,6 +505,8 @@ class FloatingOverlayManager(
             return
         }
         val vc = voiceController ?: return
+        vibrateLight()
+        customizationManager.playUiSound(MascotCustomizationManager.SoundCue.TAP)
         if (vc.isListening.value) vc.stopListening() else vc.startListening()
     }
 
@@ -524,12 +521,25 @@ class FloatingOverlayManager(
         voiceController = VoiceController(
             context = context,
             onResult = { spoken ->
-                mainHandler.post { taskPlanner.startTask(spoken) }
+                mainHandler.post {
+                    val lower = spoken.trim().lowercase()
+                    if (taskPlanner.uiState.value.isRunning) {
+                        when {
+                            lower == "stop" || lower.contains("stop task") || lower == "cancel" -> {
+                                taskPlanner.cancelTask()
+                            }
+                            lower.contains("pause") -> taskPlanner.pauseAgent()
+                            lower.contains("resume") || lower == "continue" -> taskPlanner.resumeAgent()
+                        }
+                    } else {
+                        taskPlanner.startTask(spoken)
+                    }
+                }
             },
             onError = { err ->
                 mainHandler.post {
                     Log.w(TAG, "Voice error: $err")
-                    taskPlanner.setListeningState(false)
+                    taskPlanner.setListeningState(voiceController?.isListening?.value == true)
                 }
             },
             onListeningChanged = { listening ->

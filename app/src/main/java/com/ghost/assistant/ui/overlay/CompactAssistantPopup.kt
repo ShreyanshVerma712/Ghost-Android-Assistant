@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -40,7 +35,6 @@ import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
@@ -50,21 +44,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,10 +67,9 @@ import com.ghost.assistant.ui.theme.StatusPill
 import kotlin.math.sin
 
 /**
- * Dynamic, context-adaptive compact floating assistant panel.
- * Automatically reshapes its visible controls for Idle, Listening (waveform),
- * Thinking (dot pulse), Working/Paused (progress + Pause/Stop), Success, Error
- * (Retry + provider shortcut), and Confirming states.
+ * Voice-only, context-adaptive compact floating assistant panel.
+ * Once the voice toggle is activated it stays continuously listening until
+ * the user clicks the mic button again to turn it off.
  */
 @Composable
 fun CompactAssistantPopup(
@@ -94,7 +81,6 @@ fun CompactAssistantPopup(
     activeModelId: String,
     hasApiKey: Boolean,
     accessibilityConnected: Boolean,
-    onSubmitCommand: (String) -> Unit,
     onToggleMic: () -> Unit,
     onPauseResume: () -> Unit,
     onStopTask: () -> Unit,
@@ -106,9 +92,12 @@ fun CompactAssistantPopup(
 ) {
     GhostTheme(accent = accent) {
         val palette = LocalGhostPalette.current
-        var commandText by remember { mutableStateOf("") }
 
-        val effectiveState = if (isListening) MascotState.LISTENING else uiState.mascotState
+        val effectiveState = if (isListening && !uiState.isRunning && uiState.pendingConfirmation == null) {
+            MascotState.LISTENING
+        } else {
+            uiState.mascotState
+        }
         val stateLabelAndColor = when (effectiveState) {
             MascotState.IDLE -> "Idle" to palette.primary
             MascotState.LISTENING -> "Listening" to Color(0xFFA78BFA)
@@ -122,10 +111,10 @@ fun CompactAssistantPopup(
 
         GlassCard(
             modifier = Modifier
-                .width(344.dp)
+                .width(336.dp)
                 .padding(4.dp),
             cornerRadius = 24.dp,
-            borderColor = stateLabelAndColor.second.copy(alpha = 0.5f)
+            borderColor = if (isListening) Color(0xFFA78BFA).copy(alpha = 0.7f) else stateLabelAndColor.second.copy(alpha = 0.5f)
         ) {
             Column(
                 modifier = Modifier
@@ -154,6 +143,10 @@ fun CompactAssistantPopup(
                     )
                     Spacer(Modifier.width(6.dp))
                     StatusPill(label = stateLabelAndColor.first, color = stateLabelAndColor.second)
+                    if (isListening && effectiveState != MascotState.LISTENING) {
+                        Spacer(Modifier.width(4.dp))
+                        StatusPill(label = "Mic ON", color = Color(0xFFA78BFA))
+                    }
                     Spacer(Modifier.weight(1f))
                     // Provider switch chip
                     Surface(
@@ -223,7 +216,7 @@ fun CompactAssistantPopup(
                             ) {
                                 VoiceWaveformIndicator(color = Color(0xFFC4B5FD))
                                 Text(
-                                    text = if (partialTranscript.isNotBlank()) "\"$partialTranscript\"" else "Listening for your command...",
+                                    text = if (partialTranscript.isNotBlank()) "\"$partialTranscript\"" else "Speak a command anytime…",
                                     color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     maxLines = 2,
@@ -357,9 +350,7 @@ fun CompactAssistantPopup(
                         }
                     }
 
-                    MascotState.CONFIRMING -> {
-                        // Rendered by confirmation card below
-                    }
+                    MascotState.CONFIRMING -> Unit
 
                     MascotState.IDLE -> {
                         Text(
@@ -410,7 +401,7 @@ fun CompactAssistantPopup(
                     }
                 }
 
-                // Compact session conversation feed when idle/after tasks
+                // Compact session conversation feed
                 if (!uiState.isRunning && !isListening && uiState.conversationLog.isNotEmpty() && uiState.pendingConfirmation == null) {
                     LazyColumn(
                         modifier = Modifier
@@ -474,93 +465,44 @@ fun CompactAssistantPopup(
                     }
                 }
 
-                // Contextual suggestion chips only when not actively executing
-                if (!uiState.isRunning && !isListening && uiState.pendingConfirmation == null) {
-                    val suggestions = listOf("Open YouTube", "Open Chrome", "Settings dark mode")
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        suggestions.forEach { chip ->
-                            Surface(
-                                color = Color(0x2238E8FF),
-                                border = BorderStroke(1.dp, palette.glassBorder),
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.clickable {
-                                    commandText = ""
-                                    onSubmitCommand(chip)
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.primary, modifier = Modifier.size(12.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(chip, color = palette.textPrimary, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Input row (hidden only while awaiting safety confirmation)
+                // Voice-only persistent toggle button (re-click to turn off)
                 if (uiState.pendingConfirmation == null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = commandText,
-                            onValueChange = { commandText = it },
-                            placeholder = {
-                                Text(
-                                    if (uiState.mascotState == MascotState.SUCCESS) "Continue or ask next..."
-                                    else "Ask GHOST anything...",
-                                    fontSize = 12.sp,
-                                    color = palette.textMuted
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = palette.primary,
-                                unfocusedBorderColor = palette.glassBorder,
-                                focusedTextColor = palette.textPrimary,
-                                unfocusedTextColor = palette.textPrimary,
-                                cursorColor = palette.primary,
-                                focusedContainerColor = Color(0x6608101E),
-                                unfocusedContainerColor = Color(0x4408101E)
-                            ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (commandText.isNotBlank()) {
-                                        val cmd = commandText
-                                        commandText = ""
-                                        onSubmitCommand(cmd)
-                                    }
-                                }
-                            )
-                        )
-
                         Surface(
                             color = if (isListening) Color(0xFFA78BFA) else Color(0x28A78BFA),
-                            shape = CircleShape,
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (isListening) Color(0xFFDDD6FE) else Color(0x66A78BFA)
+                            ),
+                            shape = RoundedCornerShape(999.dp),
                             modifier = Modifier
-                                .size(40.dp)
+                                .weight(1f)
+                                .height(48.dp)
                                 .clickable { onToggleMic() }
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            ) {
                                 Icon(
                                     imageVector = if (isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                    contentDescription = "Voice command",
+                                    contentDescription = if (isListening) "Turn off voice listening" else "Start voice listening",
                                     tint = if (isListening) Color(0xFF0A0F1A) else Color(0xFFC4B5FD),
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (isListening) "Listening · Tap to Turn Off" else "Tap to Activate Voice",
+                                    color = if (isListening) Color(0xFF0A0F1A) else palette.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -570,34 +512,11 @@ fun CompactAssistantPopup(
                                 color = palette.danger,
                                 shape = CircleShape,
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clickable { onStopTask() }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(19.dp))
-                                }
-                            }
-                        } else if (!uiState.isRunning) {
-                            Surface(
-                                color = if (commandText.isNotBlank()) palette.primary else Color(0x2838E8FF),
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clickable {
-                                        if (commandText.isNotBlank()) {
-                                            val cmd = commandText
-                                            commandText = ""
-                                            onSubmitCommand(cmd)
-                                        }
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Send,
-                                        contentDescription = "Send command",
-                                        tint = if (commandText.isNotBlank()) Color(0xFF04101A) else palette.primary,
-                                        modifier = Modifier.size(17.dp)
-                                    )
+                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }

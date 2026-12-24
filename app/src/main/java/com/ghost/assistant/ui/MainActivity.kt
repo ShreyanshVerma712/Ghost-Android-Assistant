@@ -293,7 +293,7 @@ private fun GhostControlCenterScreen(
                             }
                         }
                         Text(
-                            text = "Tip: Tap mascot to chat/command · Long-press mascot for 7-item control menu",
+                            text = "Tip: Tap mascot for voice control (tap mic again to turn off) · Long-press for 7-item menu",
                             color = palette.textMuted.copy(alpha = 0.85f),
                             fontSize = 10.sp
                         )
