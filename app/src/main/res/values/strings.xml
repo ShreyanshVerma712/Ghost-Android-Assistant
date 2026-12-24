@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GHOST</string>
+    <string name="accessibility_service_label">GHOST Autonomous Assistant</string>
+    <string name="accessibility_service_description">Lets GHOST read on-screen UI elements, take a temporary screenshot when you issue a task, and perform taps, scrolls, or typing that you explicitly request. GHOST never records your screen in the background or bypasses security prompts.</string>
+    <string name="notification_channel_name">GHOST Floating Assistant</string>
+    <string name="notification_channel_desc">Shows when the floating GHOST robot drone is active and lets you stop running tasks instantly.</string>
+    <string name="notification_title_idle">GHOST is floating</string>
+    <string name="notification_text_idle">Tap your drone mascot to give a command.</string>
+    <string name="notification_action_stop">Stop Task</string>
+    <string name="notification_action_dismiss">Hide Mascot</string>
+</resources>
