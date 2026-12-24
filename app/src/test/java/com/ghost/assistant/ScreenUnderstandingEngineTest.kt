@@ -57,14 +57,20 @@ class ScreenUnderstandingEngineTest {
     }
 
     @Test
-    fun capturesScreenshotOnSparseOrWebViewScreen() {
+    fun capturesScreenshotOnSparseOrUnlabeledWebViewScreen() {
         val sparse = ScreenSnapshot(0L, "com.game", ".Main", 1280, 800, listOf(element("e1", "")))
         assertTrue(engine.shouldCaptureScreenshot(ScreenshotPolicy.SMART, sparse, explicitlyRequested = false, stagnantSteps = 0))
 
-        val webView = ScreenSnapshot(
+        val sparseWebView = ScreenSnapshot(
+            0L, "com.android.chrome", ".Main", 1280, 800,
+            (1..2).map { element("e$it", "Btn $it") } + element("e9", "Page", className = "android.webkit.WebView")
+        )
+        assertTrue(engine.shouldCaptureScreenshot(ScreenshotPolicy.SMART, sparseWebView, explicitlyRequested = false, stagnantSteps = 0))
+
+        val richWebView = ScreenSnapshot(
             0L, "com.android.chrome", ".Main", 1280, 800,
             (1..6).map { element("e$it", "Btn $it") } + element("e9", "Page", className = "android.webkit.WebView")
         )
-        assertTrue(engine.shouldCaptureScreenshot(ScreenshotPolicy.SMART, webView, explicitlyRequested = false, stagnantSteps = 0))
+        assertFalse(engine.shouldCaptureScreenshot(ScreenshotPolicy.SMART, richWebView, explicitlyRequested = false, stagnantSteps = 0))
     }
 }

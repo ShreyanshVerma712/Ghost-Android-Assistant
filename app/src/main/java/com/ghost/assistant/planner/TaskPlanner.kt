@@ -161,21 +161,30 @@ class TaskPlanner(
             resumeAgent()
         }
 
-        val activeConfig = providerManager.getActiveConfig()
-        if (!providerManager.hasActiveApiKey()) {
-            reportImmediateError("Add your ${activeConfig.displayName} API key in AI Providers first.")
-            return
-        }
-
         val service = GhostAccessibilityService.instance
         if (service == null) {
             reportImmediateError("Enable GHOST's Accessibility Service in Settings so I can see and tap the screen.")
             return
         }
 
+        val settings = settingsRepository.settings.value
+        val fastAction = FastCommandRouter.tryParse(cleaned)
+        if (fastAction != null &&
+            (fastAction.type != AgentActionType.OPEN_APP ||
+                appRegistry.findBestMatch(fastAction.appQuery.orEmpty()) != null)
+        ) {
+            runFastPath(cleaned, fastAction, service, settings.maxSteps)
+            return
+        }
+
+        val activeConfig = providerManager.getActiveConfig()
+        if (!providerManager.hasActiveApiKey()) {
+            reportImmediateError("Add your ${activeConfig.displayName} API key in AI Providers first.")
+            return
+        }
+
         cancelTask(silent = true)
 
-        val settings = settingsRepository.settings.value
         val memory = TaskMemory(
             taskId = UUID.randomUUID().toString(),
             originalInstruction = cleaned
@@ -500,9 +509,105 @@ class TaskPlanner(
         }
     }
 
+    private fun runFastPath(
+        instruction: String,
+        action: com.ghost.assistant.ai.AgentAction,
+        service: GhostAccessibilityService,
+        maxSteps: Int
+    ) {
+        cancelTask(silent = true)
+        val memory = TaskMemory(
+            taskId = UUID.randomUUID().toString(),
+            originalInstruction = instruction
+        )
+        currentMemory = memory
+        val existingLog = (_uiState.value.conversationLog + ConversationMessage(isUser = true, text = instruction)).takeLast(12)
+        _uiState.value = _uiState.value.copy(
+            mascotState = MascotState.WORKING,
+            isRunning = true,
+            isPaused = false,
+            statusMessage = action.description.ifBlank { "Executing..." },
+            currentInstruction = instruction,
+            stepNumber = 1,
+            maxSteps = maxSteps,
+            activeProviderName = "Instant",
+            activeModelId = "local",
+            conversationLog = existingLog,
+            recentSteps = emptyList(),
+            pendingConfirmation = null,
+            lastError = null
+        )
+
+        activeJob = scope.launch {
+            val snapshot = service.captureNodeSnapshot()
+            val exec = actionExecutor.execute(
+                action = action,
+                snapshot = snapshot,
+                service = service,
+                onShowClickIndicator = { x, y ->
+                    if (settingsRepository.settings.value.showClickIndicator) {
+                        onShowClickIndicator?.invoke(x, y)
+                    }
+                }
+            )
+            val status = if (exec.succeeded) TaskStatus.COMPLETED else TaskStatus.FAILED
+            val stepRecord = TaskStepRecord(
+                stepNumber = 1,
+                timestampMs = System.currentTimeMillis(),
+                actionType = action.type.name,
+                description = action.description,
+                actionSignature = action.signature(),
+                outcome = if (exec.succeeded) StepOutcome.SUCCESS else StepOutcome.FAILED,
+                detail = exec.detail,
+                screenHash = "",
+                activePackage = snapshot.packageName
+            )
+            if (settingsRepository.settings.value.saveTaskHistory) {
+                taskHistoryStore.addEntry(
+                    TaskHistoryEntry(
+                        id = memory.taskId,
+                        instruction = instruction,
+                        status = status,
+                        summary = exec.detail,
+                        stepCount = 1,
+                        startedAtMs = memory.startedAtMs,
+                        finishedAtMs = System.currentTimeMillis(),
+                        appsVisited = listOfNotNull(action.appQuery?.takeIf { it.isNotBlank() })
+                    )
+                )
+            }
+            val endState = if (exec.succeeded) MascotState.SUCCESS else MascotState.ERROR
+            val updatedLog = (_uiState.value.conversationLog + ConversationMessage(
+                isUser = false,
+                text = exec.detail,
+                isError = !exec.succeeded
+            )).takeLast(12)
+            _uiState.value = _uiState.value.copy(
+                mascotState = endState,
+                isRunning = false,
+                statusMessage = exec.detail,
+                lastSpokenReply = exec.detail,
+                conversationLog = updatedLog,
+                recentSteps = listOf(stepRecord),
+                lastError = if (!exec.succeeded) exec.detail else null
+            )
+            if (settingsRepository.settings.value.ttsEnabled) {
+                onSpeakReply?.invoke(exec.detail)
+            }
+            scope.launch {
+                delay(2400L)
+                if (!_uiState.value.isRunning && _uiState.value.mascotState == endState) {
+                    _uiState.value = _uiState.value.copy(
+                        mascotState = if (_agentPaused.value) MascotState.PAUSED else MascotState.IDLE
+                    )
+                }
+            }
+        }
+    }
+
     private suspend fun captureScreenshotSafely(service: GhostAccessibilityService): String? {
         onSetOverlayTemporarilyHidden?.invoke(true)
-        delay(90L)
+        delay(40L)
         return try {
             service.captureScreenshotBase64()
         } finally {

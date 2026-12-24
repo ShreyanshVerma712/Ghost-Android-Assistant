@@ -1,8 +1,8 @@
 package com.ghost.assistant.ai
 
+import com.ghost.assistant.ai.providers.ProviderHttpSupport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -13,17 +13,10 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Official Google Gemini REST API client (v1beta).
@@ -31,12 +24,6 @@ import kotlin.coroutines.resumeWithException
  * model discovery, multimodal screenshot input, and strict structured JSON output.
  */
 class GeminiApiClient {
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -118,6 +105,11 @@ class GeminiApiClient {
                 put("generationConfig", buildJsonObject {
                     put("temperature", 0.0)
                     put("maxOutputTokens", 16)
+                    if (supportsThinkingBudget(cleanedModel)) {
+                        put("thinkingConfig", buildJsonObject {
+                            put("thinkingBudget", 0)
+                        })
+                    }
                 })
             }
             val request = Request.Builder()
@@ -153,15 +145,20 @@ class GeminiApiClient {
             return@withContext GeminiResult.Error("Gemini API key is not configured.")
         }
 
-        val payload = buildGenerateRequestBody(userPrompt, screenshotBase64, screenshotMimeType)
-        val request = Request.Builder()
-            .url("$BASE_URL/models/$cleanedModel:generateContent")
-            .addHeader("x-goog-api-key", cleanedKey)
-            .post(payload.toString().toRequestBody(jsonMediaType))
-            .build()
-
+        var useThinkingBudget = supportsThinkingBudget(cleanedModel)
         var lastError: GeminiResult.Error = GeminiResult.Error("Unknown Gemini API failure.")
         for (attempt in 0 until MAX_RETRIES) {
+            val payload = buildGenerateRequestBody(
+                userPrompt = userPrompt,
+                screenshotBase64 = screenshotBase64,
+                screenshotMimeType = screenshotMimeType,
+                disableThinking = useThinkingBudget
+            )
+            val request = Request.Builder()
+                .url("$BASE_URL/models/$cleanedModel:generateContent")
+                .addHeader("x-goog-api-key", cleanedKey)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
             try {
                 val (code, body) = executeCall(request)
                 if (code in 200..299) {
@@ -172,6 +169,11 @@ class GeminiApiClient {
                         )
                     }
                     return@withContext parseAgentDecision(candidateText)
+                }
+                if (code == 400 && useThinkingBudget && body.contains("thinking", ignoreCase = true)) {
+                    // Selected model variant does not support thinkingBudget=0; retry without it.
+                    useThinkingBudget = false
+                    continue
                 }
                 lastError = parseHttpError(code, body)
                 if (!lastError.isRetryable || attempt == MAX_RETRIES - 1) {
@@ -194,10 +196,16 @@ class GeminiApiClient {
         lastError
     }
 
+    private fun supportsThinkingBudget(modelId: String): Boolean {
+        val lower = modelId.lowercase()
+        return lower.contains("2.5-flash") || lower.contains("2.5-pro")
+    }
+
     private fun buildGenerateRequestBody(
         userPrompt: String,
         screenshotBase64: String?,
-        screenshotMimeType: String
+        screenshotMimeType: String,
+        disableThinking: Boolean
     ): JsonObject = buildJsonObject {
         put("systemInstruction", buildJsonObject {
             put("parts", buildJsonArray {
@@ -227,7 +235,12 @@ class GeminiApiClient {
         put("generationConfig", buildJsonObject {
             put("temperature", 0.2)
             put("topP", 0.9)
-            put("maxOutputTokens", 1024)
+            put("maxOutputTokens", 512)
+            if (disableThinking) {
+                put("thinkingConfig", buildJsonObject {
+                    put("thinkingBudget", 0)
+                })
+            }
             put("responseMimeType", "application/json")
             put("responseSchema", GeminiPrompts.buildDecisionSchema())
         })
@@ -307,26 +320,11 @@ class GeminiApiClient {
     }
 
     private suspend fun executeCall(request: Request): Pair<Int, String> =
-        suspendCancellableCoroutine { cont ->
-            val call = client.newCall(request)
-            cont.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (cont.isActive) cont.resumeWithException(e)
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    response.use { res ->
-                        val body = res.body?.string().orEmpty()
-                        if (cont.isActive) cont.resume(res.code to body)
-                    }
-                }
-            })
-        }
+        ProviderHttpSupport.executeCall(request)
 
     companion object {
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
         private const val MAX_RETRIES = 2
-        private const val RETRY_BASE_DELAY_MS = 1200L
+        private const val RETRY_BASE_DELAY_MS = 600L
     }
 }

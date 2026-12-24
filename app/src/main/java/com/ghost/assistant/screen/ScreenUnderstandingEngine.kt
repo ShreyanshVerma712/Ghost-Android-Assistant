@@ -51,7 +51,7 @@ class ScreenUnderstandingEngine {
                     snapshot.elements.size < 4 -> true
                     interactiveCount == 0 -> true
                     interactiveCount > 0 && labeledInteractive * 2 < interactiveCount -> true
-                    hasWebView -> true
+                    hasWebView && labeledInteractive < 6 -> true
                     else -> false
                 }
             }

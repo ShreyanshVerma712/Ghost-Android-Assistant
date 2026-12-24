@@ -214,7 +214,7 @@ class AppRegistry(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun formatForPrompt(instruction: String, maxApps: Int = 40): String {
+    fun formatForPrompt(instruction: String, maxApps: Int = 20): String {
         val list = _apps.value.ifEmpty { refresh() }
         val relevant = if (instruction.isNotBlank()) {
             instruction.split(Regex("[^A-Za-z0-9]+"))
