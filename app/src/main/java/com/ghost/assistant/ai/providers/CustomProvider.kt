@@ -168,8 +168,8 @@ class CustomProvider(
                 })
             })
             put("generationConfig", buildJsonObject {
-                put("temperature", 0.2)
-                put("maxOutputTokens", 1024)
+                put("temperature", 0.1)
+                put("maxOutputTokens", 300)
                 put("responseMimeType", "application/json")
                 put("responseSchema", GeminiPrompts.buildDecisionSchema())
             })

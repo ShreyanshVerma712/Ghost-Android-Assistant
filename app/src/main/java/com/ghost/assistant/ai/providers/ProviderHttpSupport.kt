@@ -37,30 +37,8 @@ object ProviderHttpSupport {
 
     const val JSON_SCHEMA_SUFFIX = """
 
-Respond ONLY with a single valid JSON object (no markdown prose outside JSON) matching this exact structure:
-{
-  "thought": "Brief reasoning for the next step",
-  "goalSummary": "Concise goal summary",
-  "remainingPlan": ["next step 1", "next step 2"],
-  "verificationOfLastStep": "Did the previous action succeed?",
-  "spokenReply": "Short friendly message for DONE/ASK_USER/FAIL",
-  "action": {
-    "type": "OPEN_APP|CLICK_ELEMENT|TAP|LONG_PRESS|SCROLL|SWIPE|TYPE_TEXT|SELECT_FIELD|PRESS_BACK|PRESS_HOME|SWITCH_APP|WAIT|READ_SCREEN|CAPTURE_SCREENSHOT|ASK_USER|DONE|FAIL",
-    "elementId": "e12 or null",
-    "appQuery": "app name or null",
-    "text": "text to type or null",
-    "submit": false,
-    "x": 500,
-    "y": 500,
-    "endX": null,
-    "endY": null,
-    "direction": "DOWN",
-    "durationMs": null,
-    "description": "Short human-readable description",
-    "riskLevel": "LOW|SENSITIVE",
-    "sensitiveReason": null
-  }
-}
+Return ONLY one minimal JSON object (no prose/thinking):
+{"action":{"type":"OPEN_APP|CLICK_ELEMENT|TAP|LONG_PRESS|SCROLL|SWIPE|TYPE_TEXT|SELECT_FIELD|PRESS_BACK|PRESS_HOME|SWITCH_APP|WAIT|READ_SCREEN|CAPTURE_SCREENSHOT|ASK_USER|DONE|FAIL","elementId":null,"appQuery":null,"text":null,"submit":false,"x":null,"y":null,"endX":null,"endY":null,"direction":null,"durationMs":null,"description":"short status","riskLevel":"LOW|SENSITIVE","sensitiveReason":null},"spokenReply":null}
 """
 
     suspend fun executeCall(request: Request): Pair<Int, String> =

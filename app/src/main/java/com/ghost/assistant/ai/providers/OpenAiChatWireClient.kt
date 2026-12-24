@@ -51,8 +51,8 @@ internal object OpenAiChatWireClient {
         val endpoint = if (cleanedUrl.endsWith("/chat/completions")) cleanedUrl else "$cleanedUrl/chat/completions"
         val payload = buildJsonObject {
             put("model", modelId)
-            put("temperature", 0.2)
-            put("max_tokens", 1024)
+            put("temperature", 0.1)
+            put("max_tokens", 300)
             if (includeResponseFormat) {
                 put("response_format", buildJsonObject {
                     put("type", "json_object")

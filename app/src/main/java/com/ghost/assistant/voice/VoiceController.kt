@@ -214,8 +214,8 @@ class VoiceController(
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 450L)
         }
 
         runCatching {
@@ -323,10 +323,10 @@ class VoiceController(
     companion object {
         private const val TAG = "VoiceController"
         private const val UTTERANCE_ID = "ghost_reply"
-        private const val RESTART_AFTER_RESULT_MS = 220L
-        private const val RESTART_AFTER_SILENCE_MS = 180L
-        private const val RESTART_AFTER_TTS_MS = 200L
-        private const val RESTART_AFTER_BUSY_MS = 900L
-        private const val RESTART_AFTER_NETWORK_ERROR_MS = 1500L
+        private const val RESTART_AFTER_RESULT_MS = 120L
+        private const val RESTART_AFTER_SILENCE_MS = 120L
+        private const val RESTART_AFTER_TTS_MS = 150L
+        private const val RESTART_AFTER_BUSY_MS = 650L
+        private const val RESTART_AFTER_NETWORK_ERROR_MS = 1200L
     }
 }

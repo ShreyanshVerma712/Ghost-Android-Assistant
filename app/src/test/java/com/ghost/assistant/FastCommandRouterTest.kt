@@ -1,9 +1,11 @@
 package com.ghost.assistant
 
 import com.ghost.assistant.ai.AgentActionType
+import com.ghost.assistant.planner.FastCommand
 import com.ghost.assistant.planner.FastCommandRouter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FastCommandRouterTest {
@@ -26,10 +28,28 @@ class FastCommandRouterTest {
     }
 
     @Test
-    fun skipsMultiStepOrComplexCommands() {
-        assertNull(FastCommandRouter.tryParse("Open YouTube and search for AI tutorials"))
-        assertNull(FastCommandRouter.tryParse("Go to settings, enable dark mode"))
-        assertNull(FastCommandRouter.tryParse("Find my downloads"))
-        assertNull(FastCommandRouter.tryParse("Open WhatsApp and message Alex"))
+    fun parsesInstantSearchUrlClickAndTypeCommands() {
+        val ytSearch = FastCommandRouter.tryParseCommand("Open YouTube and search for AI tutorials")
+        assertTrue(ytSearch is FastCommand.OpenUrl)
+        assertTrue((ytSearch as FastCommand.OpenUrl).url.contains("youtube.com/results"))
+
+        val chromeVisit = FastCommandRouter.tryParseCommand("Open Chrome and visit Google")
+        assertTrue(chromeVisit is FastCommand.OpenUrl)
+        assertEquals("https://www.google.com", (chromeVisit as FastCommand.OpenUrl).url)
+
+        val click = FastCommandRouter.tryParseCommand("click the search icon")
+        assertTrue(click is FastCommand.ClickByLabel)
+        assertEquals("search", (click as FastCommand.ClickByLabel).label)
+
+        val type = FastCommandRouter.tryParseCommand("type hello world")
+        assertTrue(type is FastCommand.TypeText)
+        assertEquals("hello world", (type as FastCommand.TypeText).text)
+    }
+
+    @Test
+    fun skipsComplexCommandsForAiPlanner() {
+        assertNull(FastCommandRouter.tryParseCommand("Go to settings, enable dark mode"))
+        assertNull(FastCommandRouter.tryParseCommand("Find my downloads"))
+        assertNull(FastCommandRouter.tryParseCommand("Open WhatsApp and message Alex"))
     }
 }

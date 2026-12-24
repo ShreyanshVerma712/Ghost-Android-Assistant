@@ -171,7 +171,8 @@ class GeminiApiClient {
                     return@withContext parseAgentDecision(candidateText)
                 }
                 if (code == 400 && useThinkingBudget && body.contains("thinking", ignoreCase = true)) {
-                    // Selected model variant does not support thinkingBudget=0; retry without it.
+                    // Remember this model variant does not support thinkingBudget=0 so we never retry twice.
+                    unsupportedThinkingModels.add(cleanedModel.lowercase())
                     useThinkingBudget = false
                     continue
                 }
@@ -196,9 +197,12 @@ class GeminiApiClient {
         lastError
     }
 
+    private val unsupportedThinkingModels = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private fun supportsThinkingBudget(modelId: String): Boolean {
         val lower = modelId.lowercase()
-        return lower.contains("2.5-flash") || lower.contains("2.5-pro")
+        if (lower in unsupportedThinkingModels) return false
+        return lower.contains("2.5") || lower.contains("3.") || lower.contains("flash")
     }
 
     private fun buildGenerateRequestBody(
@@ -233,9 +237,9 @@ class GeminiApiClient {
             })
         })
         put("generationConfig", buildJsonObject {
-            put("temperature", 0.2)
+            put("temperature", 0.1)
             put("topP", 0.9)
-            put("maxOutputTokens", 512)
+            put("maxOutputTokens", 300)
             if (disableThinking) {
                 put("thinkingConfig", buildJsonObject {
                     put("thinkingBudget", 0)

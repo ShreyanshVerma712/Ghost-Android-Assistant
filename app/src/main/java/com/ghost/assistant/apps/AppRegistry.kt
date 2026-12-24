@@ -214,7 +214,31 @@ class AppRegistry(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun formatForPrompt(instruction: String, maxApps: Int = 20): String {
+    fun openUrl(url: String, preferredAppQuery: String? = null): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            preferredAppQuery?.takeIf { it.isNotBlank() }?.let { query ->
+                findBestMatch(query)?.let { match ->
+                    setPackage(match.packageName)
+                }
+            }
+        }
+        val startedPreferred = runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (startedPreferred) return true
+        // Fall back to default handler if preferred package couldn't handle URI.
+        val fallback = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(fallback)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun formatForPrompt(instruction: String, maxApps: Int = 12): String {
         val list = _apps.value.ifEmpty { refresh() }
         val relevant = if (instruction.isNotBlank()) {
             instruction.split(Regex("[^A-Za-z0-9]+"))

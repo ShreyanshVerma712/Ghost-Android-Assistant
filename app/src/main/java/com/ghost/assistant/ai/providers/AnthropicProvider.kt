@@ -85,8 +85,8 @@ class AnthropicProvider : AiProvider {
         val endpoint = if (cleanedUrl.endsWith("/messages")) cleanedUrl else "$cleanedUrl/messages"
         val payload = buildJsonObject {
             put("model", modelId)
-            put("max_tokens", 1024)
-            put("temperature", 0.2)
+            put("max_tokens", 300)
+            put("temperature", 0.1)
             put("system", GeminiPrompts.SYSTEM_INSTRUCTION + ProviderHttpSupport.JSON_SCHEMA_SUFFIX)
             put("messages", buildJsonArray {
                 add(buildJsonObject {

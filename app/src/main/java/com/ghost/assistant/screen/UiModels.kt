@@ -95,7 +95,7 @@ data class ScreenSnapshot(
         return elements.firstOrNull { it.id.equals(normalized, ignoreCase = true) }
     }
 
-    fun buildPromptDescription(maxElements: Int = 55): String {
+    fun buildPromptDescription(maxElements: Int = 40): String {
         val sb = StringBuilder()
         sb.appendLine("Active package: ${packageName.ifBlank { "unknown" }}")
         if (activityClassName.isNotBlank()) {

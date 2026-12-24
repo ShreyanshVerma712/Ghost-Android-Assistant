@@ -276,7 +276,7 @@ class GhostAccessibilityService : AccessibilityService() {
      * Captures a downscaled JPEG screenshot using AccessibilityService.takeScreenshot() (API 30+).
      * Rate-limited to respect Android system throttling (min 1.1s between captures).
      */
-    suspend fun captureScreenshotBase64(maxDimensionPx: Int = 768, jpegQuality: Int = 55): String? {
+    suspend fun captureScreenshotBase64(maxDimensionPx: Int = 640, jpegQuality: Int = 50): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             Log.w(TAG, "takeScreenshot requires Android 11 (API 30+)")
             return null
@@ -485,12 +485,12 @@ class GhostAccessibilityService : AccessibilityService() {
     fun pressHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
     fun openRecents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
 
-    suspend fun waitForUiSettle(minDelayMs: Long = 280L, maxWaitMs: Long = 1300L) {
+    suspend fun waitForUiSettle(minDelayMs: Long = 180L, maxWaitMs: Long = 900L) {
         val start = System.currentTimeMillis()
         delay(minDelayMs)
         var lastSeen = _lastScreenChangeMs.value
         while (System.currentTimeMillis() - start < maxWaitMs) {
-            delay(120L)
+            delay(90L)
             val current = _lastScreenChangeMs.value
             if (current == lastSeen) {
                 return
@@ -654,10 +654,10 @@ class GhostAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "GhostA11yService"
-        private const val MAX_TREE_DEPTH = 22
-        private const val MAX_ELEMENTS = 90
-        private const val MIN_SCREENSHOT_INTERVAL_MS = 650L
-        private const val SCREENSHOT_TIMEOUT_MS = 3500L
+        private const val MAX_TREE_DEPTH = 20
+        private const val MAX_ELEMENTS = 75
+        private const val MIN_SCREENSHOT_INTERVAL_MS = 500L
+        private const val SCREENSHOT_TIMEOUT_MS = 3000L
 
         @Volatile
         var instance: GhostAccessibilityService? = null
